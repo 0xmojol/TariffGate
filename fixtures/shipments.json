@@ -1,0 +1,54 @@
+[
+  {
+    "shipment_id": "shp-coffee",
+    "description": "roasted coffee beans, wholesale lot",
+    "material": "FOOD",
+    "function": "BEVERAGE",
+    "origin": "CN",
+    "currency": "EUR",
+    "quantity": 100,
+    "value_minor": 40000,
+    "freight_minor": 2000,
+    "insurance_minor": 500,
+    "expected": "CLEARED, 0901.21 chosen in code, duty 3187"
+  },
+  {
+    "shipment_id": "shp-tee",
+    "description": "plain cotton t-shirts",
+    "material": "TEXTILE",
+    "function": "WEARABLE",
+    "origin": "CN",
+    "currency": "EUR",
+    "quantity": 10,
+    "value_minor": 20000,
+    "freight_minor": 1500,
+    "insurance_minor": 500,
+    "expected": "CLEARED, heading chosen by the model out of 6109.10 and 6110.20, duty 2640 either way"
+  },
+  {
+    "shipment_id": "shp-battery",
+    "description": "lithium-ion battery pack for power tools",
+    "material": "ELECTRONIC",
+    "function": "POWER",
+    "origin": "CN",
+    "currency": "EUR",
+    "quantity": 20000,
+    "value_minor": 5000000,
+    "freight_minor": 0,
+    "insurance_minor": 0,
+    "expected": "CLEARED, model picks 8507.60, ad valorem 450000 plus specific 50000, quota 20000 consumed"
+  },
+  {
+    "shipment_id": "shp-coffee-odd",
+    "description": "sealed sample kit of unclear nature",
+    "material": "FOOD",
+    "function": "COMPUTE",
+    "origin": "CN",
+    "currency": "EUR",
+    "quantity": 3,
+    "value_minor": 500000,
+    "freight_minor": 0,
+    "insurance_minor": 0,
+    "expected": "REVIEW, no heading for these attributes, no model call"
+  }
+]
