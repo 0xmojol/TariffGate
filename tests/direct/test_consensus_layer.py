@@ -204,7 +204,7 @@ def test_validator_refuses_a_heading_that_changes_the_money(direct_vm, gate):
 
 
 def test_validator_refuses_a_heading_that_changes_quota_consumption(direct_vm, gate):
-    """5504.40 uses no quota while 8507.60 does, so the consequence differs."""
+    """8504.40 uses no quota while 8507.60 does, so the consequence differs."""
     mock_choice(direct_vm, "8504.40")
     declare(
         gate,
