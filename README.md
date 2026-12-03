@@ -53,6 +53,7 @@ Everything below is computed in code.
 | specific duty | `quantity * specific_minor_per_1000 // 1000`, floored |
 | de minimis | a CIF value under the documented threshold clears at zero duty |
 | quota | a per heading counter with a ceiling, consumed by quantity, released on cancellation |
+| quota gate | checked before any clearing verdict, so a domestic or de minimis clearance on a quota heading is held when the remaining room is too small |
 | verdict | derived from the above, never from the model |
 
 | Band | Condition | Who decides | Verdict |
@@ -140,16 +141,23 @@ genvm-lint check contracts/tariff_gate.py
 pytest tests/direct -q
 ```
 
-Measured on 2026-11-27:
+Measured on this revision of the repository:
 
 | Check | Result |
 | --- | --- |
 | `genvm-lint check` | lint and validation passed, 7 methods (5 view, 2 write) |
-| `pytest tests/direct` | **67 passed** |
+| `pytest tests/direct` | **78 passed** |
 | deploy on a local 5-validator network (GLSim, fresh process) | `FINALIZED`, execution `SUCCESS`, 5/5 votes `agree` |
 
 Coverage of the two layers:
 
+* `tests/direct/test_quota_enforcement.py` (11 cases): the reported defect and its neighbours.
+  A 20,001 unit declaration against a 20,000 unit cap, a domestic declaration above the cap, a
+  de minimis declaration above the cap, the same two paths still clearing when room exists, the
+  exact fill boundary, declarations after exhaustion on all three paths, cancellation restoring
+  the room and unblocking a held declaration, cancelling a hold that never consumed anything, a
+  mixed sequence asserting after every call that `used <= cap` and `remaining == cap - used`, and
+  two validator cases proving the consensus path reaches the same hold.
 * `tests/direct/test_deterministic_layer.py` (43 cases): the full narrowing table for every
   attribute pair in the schedule, the ad valorem floor, the specific duty per thousand units,
   preferential and domestic treatment, de minimis, quota consumption, quota exhaustion, quota
@@ -168,33 +176,45 @@ The GLSim address is local-only and is not submission evidence; the Studio deplo
 ### Live deployment evidence (Studionet)
 
 Contract address:
-`0xb1EF1AFAe1d9aB816557fa3e01F4E3AF00451CAA`
-(<https://explorer-studio.genlayer.com/address/0xb1EF1AFAe1d9aB816557fa3e01F4E3AF00451CAA>)
+`0x0e4ae5BbCF96D6BA6B27e8be852d49b32dE04ce5`
+(<https://explorer-studio.genlayer.com/address/0x0e4ae5BbCF96D6BA6B27e8be852d49b32dE04ce5>)
 
 | step | transaction |
 | --- | --- |
-| deploy | `0x5c5b3ac734a05badb9575db19f5fc3d9906101437e38ee847b23d6183c7800c5` |
-| `declare_shipment` shp-coffee | `0x1ce73d125be5be2329c444a4b6b50623531f52b85f427e212570515fc5377e64` |
-| `declare_shipment` shp-tee | `0xc3344815466ac81f5e90b86bf5b010b2cfd44800a4b718779bbfed213dcb35bf` |
-| `declare_shipment` shp-battery | `0x5d84fbaf15b65fc02fd0224958f18d48f0d88dc19e436071ac144538a98adbe5` |
-| `declare_shipment` shp-coffee-odd | `0x2538f833b3e3a49dfd1fb2fe131edc173d7d1ce9ed40220ec27a4e92da10ccdd` |
+| deploy | `0x6705ed5db0275fcdbe923c214e576093d6c31a2ed55ed751c61e1563d3ab9f07` |
+| `declare_shipment` shp-quota-over | `0xbb0d1cb8321bdf70a28cf853beba55bf449513ee0d030a1f240b1bca566945d2` |
+| `declare_shipment` shp-quota-minimis | `0x90769f8509007dad60ab8815422496024d223a0dfc9300b22ded32ab72c568e2` |
+| `declare_shipment` shp-quota-full | `0x745b6c1eddf08d8b67fdd55dd145f5a40cfe84601d3c9f29ce7cc07ae0b46bd1` |
+| `declare_shipment` shp-quota-after | `0xe55c0aa2277a702eb6356629d41740c66d4d3271018a99f6341de934ec481343` |
+| `cancel_shipment` shp-quota-full | `0x57c2eb203a6c70dd149c5112891b784c8c2d02a4d63c1919dbb79ea39ea25597` |
+| `declare_shipment` shp-quota-retry | `0x3169089ef9059fe2b5f3e0b4c997f8c021e1316b6bc775c2ae87767ba5aaca6f` |
 
-Every one of those transactions reached `FINALIZED` with `MAJORITY_AGREE` and successful
-execution. The deployed source is byte identical to `contracts/tariff_gate.py`, verified by
-comparing the SHA-256 of the file against the `contract_code` carried by the deploy transaction.
+Every one of those seven transactions reached `FINALIZED` with `MAJORITY_AGREE` and successful
+execution.
 
-Read back from the contract itself, not from the Studio log:
+Read back from the records the contract stored, in the order they were written:
 
 ```
-get_counts()             -> {"shipments": 4}
-get_quota("8507.60")     -> cap 50000, used 20000, remaining 30000
-get_quota("4415.20")     -> cap 20000, used 0, remaining 20000
-
-shp-coffee       CODE   0901.21  CIF   42500  duty    3187  CLEARED
-shp-tee          MODEL  6109.10  CIF   22000  duty    2640  CLEARED
-shp-battery      MODEL  8507.60  CIF 5000000  duty  500000  CLEARED  (450000 ad valorem + 50000 specific)
-shp-coffee-odd   NONE   -        CIF  500000  duty       0  REVIEW
+shp-quota-over     DOMESTIC  4415.20  20001 units  HOLD_QUOTA        consumed     0  used     0
+shp-quota-minimis  STANDARD  4415.20  20001 units  HOLD_QUOTA        consumed     0  used     0
+shp-quota-full     DOMESTIC  4415.20  20000 units  CLEARED_DOMESTIC  consumed 20000  used 20000
+shp-quota-after    DOMESTIC  4415.20      1 unit   HOLD_QUOTA        consumed     0  used 20000
+shp-quota-full     cancel                                      CANCELLED  consumed     0  used     0
+shp-quota-retry    DOMESTIC  4415.20  20000 units  CLEARED_DOMESTIC  consumed 20000  used 20000
 ```
+
+That sequence is the whole report: a declaration above the cap is held from a clean contract, the
+same holds on the de minimis path, an exact fill consumes the cap, the next unit is held, cancelling
+the fill returns the room, and the same quantity then clears again.
+
+Source identity: the SHA-256 of the `contract_code` carried by the deploy transaction is
+`9023201f093ad333cf5f248d1c7e1a3198ad0b43c4038f11aa7fbf5fe0a7f7ba` once line endings are
+normalised (Studio stores the file with CRLF). The same hash comes from `contracts/tariff_gate.py`,
+and the deployed source contains `has_quota` in three places and no `elif not quota_room` branch,
+which is the fix described below.
+
+The previous deployment at `0xb1EF1AFAe1d9aB816557fa3e01F4E3AF00451CAA` is kept as history. It is
+the version that fixed the empty band and it is still readable on the explorer.
 
 ### One honest failure, and what it changed
 
@@ -215,6 +235,40 @@ right" and "the network agrees". Three tests were added: agreement in the empty 
 heading forged into that band, and refusal of a leader that downgrades a two candidate question to
 the empty band. The contract was redeployed, and the fourth transaction now reaches
 `MAJORITY_AGREE` with the same stored `REVIEW`.
+
+### The second defect: quota room on the duty free paths
+
+The shape of the bug was an ordering mistake. The verdict was chosen in this order: domestic
+first, then de minimis, then quota room, then clearance. A domestic or de minimis shipment on a
+quota heading therefore got its verdict before anyone looked at the cap. It cleared, and because
+the consumption step only asked whether the verdict was a clearance, it recorded its full quantity
+against the heading. A 20,001 unit pallet declaration against the 20,000 unit cap of `4415.20`
+cleared, and `get_quota` then reported `used 20001, remaining 0`, which is a counter above its own
+ceiling.
+
+Reproduced before the fix, on an otherwise clean contract:
+
+```
+declare_shipment origin DE, WOOD/PACKAGING, 20001 units
+  -> verdict CLEARED_DOMESTIC, quota_consumed 20001
+  -> get_quota("4415.20") = cap 20000, used 20001, remaining 0
+
+declare_shipment origin CN, CIF 1000, WOOD/PACKAGING, 20001 units
+  -> verdict CLEARED_DE_MINIMIS, quota_consumed 20001
+  -> get_quota("4415.20") = cap 20000, used 20001, remaining 0
+```
+
+The fix is one reordering plus one flag. `_derive` now asks first whether the heading has a cap and
+the declaration fits in the remaining room. If it does not, the verdict is `HOLD_QUOTA`, the duty
+is zero and nothing is consumed, and only then are domestic and de minimis considered. The
+consumption step uses the same `has_quota` flag the verdict used, so the two can no longer diverge.
+
+The trade off is worth naming, because it changes behaviour rather than only tightening it: a
+domestic or de minimis shipment that would overshoot a quota cap is now held instead of clearing at
+zero duty. That is the stricter reading of a quota, and it is what the review asked for: quota is a
+quantity ceiling, and a zero duty rate does not create room. A registry that prefers the duty free
+paths to bypass quota entirely should set `quota_consumed` to zero for those verdicts instead, and
+the tests in `test_quota_enforcement.py` show exactly where that decision lives.
 
 ### Toolchain note (reproducing these tests)
 
