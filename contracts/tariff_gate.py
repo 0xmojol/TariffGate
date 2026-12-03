@@ -285,12 +285,16 @@ def _derive(row, origin_group: str, custom_value: int, quantity: int, quota_room
     specific = _specific_duty(quantity, rates["specific_minor"])
     duty = ad_valorem + specific
 
-    if origin_group == "DOMESTIC":
+    has_quota = int(row["quota_cap"]) > 0
+    # Quota room is checked first, so no clearing path can consume units the cap
+    # does not have. A domestic or de minimis shipment consumes quota on a quota
+    # heading like any other clearance, so it has to pass the same check.
+    if has_quota and not quota_room:
+        verdict = VERDICT_HOLD_QUOTA
+    elif origin_group == "DOMESTIC":
         verdict = VERDICT_DOMESTIC
     elif custom_value < DE_MINIMIS_MINOR:
         verdict = VERDICT_DE_MINIMIS
-    elif not quota_room:
-        verdict = VERDICT_HOLD_QUOTA
     else:
         verdict = VERDICT_CLEARED
 
@@ -304,9 +308,8 @@ def _derive(row, origin_group: str, custom_value: int, quantity: int, quota_room
         specific = 0
 
     consumed = 0
-    if verdict in (VERDICT_CLEARED, VERDICT_DOMESTIC, VERDICT_DE_MINIMIS):
-        if int(row["quota_cap"]) > 0:
-            consumed = int(quantity)
+    if has_quota and verdict in (VERDICT_CLEARED, VERDICT_DOMESTIC, VERDICT_DE_MINIMIS):
+        consumed = int(quantity)
 
     return {
         "rate_bps": rates["rate_bps"],
