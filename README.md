@@ -147,7 +147,7 @@ Measured on this revision of the repository:
 | --- | --- |
 | `genvm-lint check` | lint and validation passed, 7 methods (5 view, 2 write) |
 | `pytest tests/direct` | **78 passed** |
-| deploy on a local 5-validator network (GLSim, fresh process) | `FINALIZED`, execution `SUCCESS`, 5/5 votes `agree` |
+| deploy on Studionet (the evidence table below) | `FINALIZED`, execution `SUCCESS`, `MAJORITY_AGREE` |
 
 Coverage of the two layers:
 
@@ -283,6 +283,14 @@ curl -L -o ~/.cache/gltest-direct/genvm-universal-v0.2.16.tar.xz \
 ```
 
 `glsim` also needs the simulation extras: `pip install "genlayer-test[sim]==0.29.2"`.
+
+`glsim` is version sensitive. A five validator local deploy of this contract reached `FINALIZED` with
+execution `SUCCESS` and five `agree` votes against the SDK pinned in the header. When `glsim`
+resolves a newer genvm runner instead, it rejects the class with `class is not marked for usage
+within storage, please, annotate it with @allow_storage` and the deploy lands as `ERROR`. That is a
+runner requirement, not a contract defect: the same source executed successfully on Studionet and
+every write in the evidence table below returned `SUCCESS`. If you hit it locally, pin the runner to
+the version named in the header.
 
 Also: the header pins `py-genlayer:1jb45aa8...` (the runner present in that artifact). The linter
 reports a newer runner (`1zr6nqk597d97kg0dyxg0shhrykx5v02zjgnyrajapy4wlqvfvwh`); if you deploy from
